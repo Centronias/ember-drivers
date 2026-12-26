@@ -1,0 +1,177 @@
+// Read +0 to pop an event.
+// +4 status bits 0 ready, 1 overflow.
+// Write +8 control bits 0 IRQ enable, 1 clear overflow, 2 flush.
+// +12 queued count.
+// Full queues drop new events.
+// IRQ stays high until drained.
+//
+// Event bits 0..7 are USB keyboard usage IDs (
+//   A..Z = 4..29, 
+//   1..0 = 30..39,
+//   Enter 40,
+//   Backspace 42,
+//   Tab 43,
+//   Space 44,
+//   arrows → ← ↓ ↑ = 79..82
+// ).
+// Bit 8 release, 9 Shift, 10 Ctrl, 11 Alt, 12 Meta, 13 repeat.
+// Esc releases focus.
+
+use ::implementation::*;
+
+struct Keyboard {
+  irq: Uint,
+  location: *(),
+}
+impl Keyboard {
+  fn new(irq: Uint, location: *()) = Self { irq, location }
+
+  // TODO Return a registration handle so that we can clean up the context allocation and unregister
+  fn onPress<T>(self, userContext: *T, consumer: (*T, KeyboardEvent) -> ()) {
+    let context = std::mem::alloc<(*(), *T, (*T, KeyboardEvent) -> ())>(1).ptr;
+    *context = (self.location, userContext, consumer);
+
+    setHandler(
+      // Register as a hardware interrupt on IRQ
+      Interrupt::Hardware(self.irq),
+      InterruptHandler {
+        // "Capture" the device's memory mapped location and user context to the handler
+        context: context as *(),
+        handler: {
+          let (location, context, consumer) = *(it as *(*(), *T, (*T, KeyboardEvent) -> ()))
+          // Pop an event
+          let event = *(location as *Word)
+
+          // Translate it to a keyboard event
+          let ev = KeyboardEvent {
+            keyCode: scancodeToKeyCode((event & 255) as Byte),
+            actuation: if event.isBitSet(8) { Actuation::Release } else { Actuation::Press },
+            shift: event.isBitSet(9),
+            ctrl: event.isBitSet(10),
+            alt: event.isBitSet(11),
+            meta: event.isBitSet(12),
+            repeat: event.isBitSet(13),
+          }
+
+          consumer(context, ev)
+        },
+      },
+    )
+
+    // Enable interrupts on the device
+    *((self.location as *Byte + 8) as *Uint) = 1 << 0
+  }
+}
+
+struct KeyboardEvent {
+  keyCode: KeyCode,
+  actuation: Actuation,
+  shift: Bool,
+  ctrl: Bool,
+  alt: Bool,
+  meta: Bool,
+  repeat: Bool,
+}
+
+enum KeyCode {
+  A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+  d1, d2, d3, d4, d5, d6, d7, d8, d9, d0,
+  Enter, Backspace, Tab, Space, Right, Left, Down, Up,
+  Unknown(Byte),
+}
+impl KeyCode {
+  fn asChar(self): Char {
+    switch self {
+      KeyCode::A -> 'A',
+      KeyCode::B -> 'B',
+      KeyCode::C -> 'C',
+      KeyCode::D -> 'D',
+      KeyCode::E -> 'E',
+      KeyCode::F -> 'F',
+      KeyCode::G -> 'G',
+      KeyCode::H -> 'H',
+      KeyCode::I -> 'I',
+      KeyCode::J -> 'J',
+      KeyCode::K -> 'K',
+      KeyCode::L -> 'L',
+      KeyCode::M -> 'M',
+      KeyCode::N -> 'N',
+      KeyCode::O -> 'O',
+      KeyCode::P -> 'P',
+      KeyCode::Q -> 'Q',
+      KeyCode::R -> 'R',
+      KeyCode::S -> 'S',
+      KeyCode::T -> 'T',
+      KeyCode::U -> 'U',
+      KeyCode::V -> 'V',
+      KeyCode::W -> 'W',
+      KeyCode::X -> 'X',
+      KeyCode::Y -> 'Y',
+      KeyCode::Z -> 'Z',
+      KeyCode::d1 -> '1',
+      KeyCode::d2 -> '2',
+      KeyCode::d3 -> '3',
+      KeyCode::d4 -> '4',
+      KeyCode::d5 -> '5',
+      KeyCode::d6 -> '6',
+      KeyCode::d7 -> '7',
+      KeyCode::d8 -> '8',
+      KeyCode::d9 -> '9',
+      KeyCode::d0 -> '0',
+      _ -> '?',
+    }
+  }
+}
+
+enum Actuation { Press, Release }
+
+fn scancodeToKeyCode(scancode: Byte) = switch scancode {
+  // 0 - 3
+  4 -> KeyCode::A,
+  5 -> KeyCode::B,
+  6 -> KeyCode::C,
+  7 -> KeyCode::D,
+  8 -> KeyCode::E,
+  9 -> KeyCode::F,
+  10 -> KeyCode::G,
+  11 -> KeyCode::H,
+  12 -> KeyCode::I,
+  13 -> KeyCode::J,
+  14 -> KeyCode::K,
+  15 -> KeyCode::L,
+  16 -> KeyCode::M,
+  17 -> KeyCode::N,
+  18 -> KeyCode::O,
+  19 -> KeyCode::P,
+  20 -> KeyCode::Q,
+  21 -> KeyCode::R,
+  22 -> KeyCode::S,
+  23 -> KeyCode::T,
+  24 -> KeyCode::U,
+  25 -> KeyCode::V,
+  26 -> KeyCode::W,
+  27 -> KeyCode::X,
+  28 -> KeyCode::Y,
+  29 -> KeyCode::Z,
+  30 -> KeyCode::d1,
+  31 -> KeyCode::d2,
+  32 -> KeyCode::d3,
+  33 -> KeyCode::d4,
+  34 -> KeyCode::d5,
+  35 -> KeyCode::d6,
+  36 -> KeyCode::d7,
+  37 -> KeyCode::d8,
+  38 -> KeyCode::d9,
+  39 -> KeyCode::d0,
+  40 -> KeyCode::Enter,
+  // 41
+  42 -> KeyCode::Backspace,
+  43 -> KeyCode::Tab,
+  44 -> KeyCode::Space,
+  // 45 - 78
+  79 -> KeyCode::Right,
+  80 -> KeyCode::Left,
+  81 -> KeyCode::Down,
+  82 -> KeyCode::Up,
+  _ -> KeyCode::Unknown(scancode),
+}

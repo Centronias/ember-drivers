@@ -1,0 +1,29 @@
+/// A character with formatting information.
+struct DisplayChar {
+  /// Bits 0–7: Printable ASCII character
+  /// Bits 8–15: Foreground color (RGB332)
+  /// Bits 16–23: Background color (RGB332)
+  /// Bit 24: Swap foreground and backgroun.d.
+  /// Bit 25: Underline the character.
+  value: Word,
+}
+impl DisplayChar {
+  fn new(c: Char, foreground: DisplayColor, background: DisplayColor, swapColors: Bool, underline: Bool): Self = Self {
+    value: (c as Uint as Word) << 0 |
+      (foreground.value as Uint as Word) << 8 |
+      (background.value as Uint as Word) << 16 |
+      (swapColors as Uint as Word) << 24 |
+      (underline as Uint as Word) << 25
+  }
+
+  fn fromChar(c: Char) = Self::new(c, DisplayColor::default(), DisplayColor::default(), false, false)
+}
+
+struct DisplayColor {
+  value: Byte,
+}
+impl DisplayColor {
+  /// The display does some magic to interpret this differently depending on its usage.
+  // TODO Get rid of the magic and put the defaults in code here.
+  fn default() = Self { value: 0 }
+}

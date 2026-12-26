@@ -1,101 +1,11 @@
 @!repo(std, https://github.com/Centronias/ember-std.git)
 
-// Move this to `std::mem`
-/// Returns the receiver's memory as bytes such that an integer of the form `0x AA BB CC DD`
-/// yields `[0xAA, 0xBB, 0xCC, 0xDD]`
-fn Uint.bytes(self): &4 Byte {
-  let b = self as *Byte
-  [b[3], b[2], b[1], b[0]]
-}
-
-// Move this to `std::interrupts`
-/// Runs and returns the yield value of [action], with interrupts disabled.
-/// !!! Nonlocal returns out of `action` _will_ break interrupts! !!!
-inline fn critical_section<T>(action: () -> T): T {
-  let s = std::interrupt::_get_s_disable_interrupts();
-  let ret = action();
-  std::interrupt::_set_s(s);
-  ret
-}
-
 /// The implementation of interrupt handlers settable in Ember, plus functions for doing so.
-// Separate the implementation of dynamic interrupts from stuff that people who want to _use_ interrupts need.
-mod implement {
-  /// The handler for an interrupt. basically a hand-rolled closure.
-  /// When registering interrupt handlers, it's the caller's responsibility to make sure the pointers stay alive.
-  struct InterruptHandler {
-    handler: (*()) -> (),
-    context: *(),
-  }
-  impl InterruptHandler {
-    fn invoke(self) = self.handler(self.context)
-  }
+// TODO Separate the implementation of dynamic interrupts from stuff that people who want to _use_ interrupts need.
+mod implement;
 
-  /// The "identifier" for an interrupt.
-  enum Interrupt {
-    Hardware(Uint),
-    Software(Uint),
-  }
-  impl Interrupt {
-    fn asCauseAndVector(self) = switch self {
-        Interrupt::Hardware -> (1, self.0),
-        Interrupt::Software -> (2, self.0),
-    }
-  }
+// TODO Clean up implementation details from API
+mod keyboard;
 
-  /// Sets [interrupt] to be handled by [handler].
-  fn setHandler(interrupt: Interrupt, handler: InterruptHandler) = super::critical_section<()> {
-    let (cause, vector) = interrupt.asCauseAndVector();
-    *(firstVectorAddress + vector) = handleInterrupt
-    handlers[cause - 1][vector] = handler
-  }
-
-  /// Removes [interrupt]'s handler.
-  fn unsetHandler(interrupt: Interrupt) = super::critical_section<()> {
-    let (cause, vector) = interrupt.asCauseAndVector();
-    // Don't change the actual ASM vector table -- if we're removing a hardware interrupt, we don't want to mess up software interrupts or v/v
-    handlers[cause - 1][vector] = InterruptHandler {
-      handler: unhandled,
-      context: 0 as *(),
-    }
-  }
-
-  /// The standard interrupt handler, it grabs `cause` and then invokes `dispatchInterrupt`.
-  asm fn handleInterrupt() {
-    @asm:push a, b, c, d, e, f
-    mov a, cause
-    call dispatchInterrupt
-    @asm:pop f, e, d, c, b, a
-    iret
-  }
-
-  /// Decodes what interrupt we're handling out of [cause], then invokes that interrupt.
-  /// Panics if the `source` byte of [cause] is 0, or in the case that we get some memory fault trying to get at
-  /// the interrupt handler.
-  fn dispatchInterrupt(cause: Uint) {
-    let [_, _, source, vector] = cause.bytes()
-    let source = source as Uint
-    let vector = vector as Uint
-
-    if source == 0 {
-      panic("Attempted to dispatch interrupt without a source")
-    }
-
-    let handler = handlers[source - 1][vector]
-    handler.invoke()
-  }
-
-  fn unhandled(ctx: *()): () {
-    panic("Unhandled interrupt")
-  }
-
-  /// Dynamic table which stores the actual interrupt handlers.
-  static handlers: &2 &256 InterruptHandler = [[InterruptHandler {
-    handler: unhandled,
-    context: 0 as *(),
-  }; 256]; 2];
-
-  /// An Ember ASM built by the compiler has its first instruction at `0x0` (for a jump to real code), and then
-  /// expects its interrupt vector to be at the next instruction, ie. `0x0 + 1 * sizeof(Word /* = Uint */)`, aka `0x4`
-  static firstVectorAddress: *() -> () = 0x4 as *() -> ()
-}
+// TODO Make like a struct and junk for the actual display
+mod display;
