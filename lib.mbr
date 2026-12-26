@@ -2,7 +2,7 @@
 
 /// The implementation of interrupt handlers settable in Ember, plus functions for doing so.
 // TODO Separate the implementation of dynamic interrupts from stuff that people who want to _use_ interrupts need.
-mod implement;
+mod implementation;
 
 // TODO Clean up implementation details from API
 mod keyboard;
