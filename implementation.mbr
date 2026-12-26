@@ -1,3 +1,5 @@
+use std::interrupt::criticalSection;
+
 /// The handler for an interrupt. basically a hand-rolled closure.
 /// When registering interrupt handlers, it's the caller's responsibility to make sure the pointers stay alive.
 struct InterruptHandler {
@@ -21,14 +23,14 @@ impl Interrupt {
 }
 
 /// Sets [interrupt] to be handled by [handler].
-fn setHandler(interrupt: Interrupt, handler: InterruptHandler) = super::critical_section<()> {
+fn setHandler(interrupt: Interrupt, handler: InterruptHandler) = criticalSection {
   let (cause, vector) = interrupt.asCauseAndVector();
   *(firstVectorAddress + vector) = handleInterrupt
   handlers[cause - 1][vector] = handler
 }
 
 /// Removes [interrupt]'s handler.
-fn unsetHandler(interrupt: Interrupt) = super::critical_section<()> {
+fn unsetHandler(interrupt: Interrupt) = criticalSection {
   let (cause, vector) = interrupt.asCauseAndVector();
   // Don't change the actual ASM vector table -- if we're removing a hardware interrupt, we don't want to mess up software interrupts or v/v
   handlers[cause - 1][vector] = InterruptHandler {
@@ -49,7 +51,7 @@ asm fn handleInterrupt() {
 /// Decodes what interrupt we're handling out of [cause], then invokes that interrupt.
 /// Panics if the `source` byte of [cause] is 0, or in the case that we get some memory fault trying to get at
 /// the interrupt handler.
-fn dispatchInterrupt(cause: Uint) {
+fn dispatchInterrupt(cause: Word) {
   let [_, _, source, vector] = cause.bytes()
   let source = source as Uint
   let vector = vector as Uint
